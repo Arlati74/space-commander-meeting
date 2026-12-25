@@ -1,5 +1,6 @@
 // The meeting point for Space Commander. See README.md for how it talks.
 import { DurableObject } from "cloudflare:workers";
+export { Scores } from "./scores.js";
 
 const LETTERS = "BCDFGHJKMNPQRTVWXY346789"; // none that look alike, no vowels
 const CODE_LENGTH = 6;
@@ -20,6 +21,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === "/") return new Response("Space Commander meeting point: ready\n");
+    if (url.pathname === "/scores") return env.SCORES.get(env.SCORES.idFromName("all")).fetch(request);
     if (request.headers.get("Upgrade") !== "websocket") return new Response("Not found\n", { status: 404 });
     const code = (url.searchParams.get("code") ?? "").toUpperCase();
     const room = (name) => env.ROOMS.get(env.ROOMS.idFromName(name));
