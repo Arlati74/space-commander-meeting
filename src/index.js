@@ -1,11 +1,14 @@
 // The meeting point for Space Commander. See README.md for how it talks.
 import { DurableObject } from "cloudflare:workers";
+import { readLobby } from "./lobbies.js";
+export { Lobbies } from "./lobbies.js";
 export { Scores } from "./scores.js";
 
 const LETTERS = "BCDFGHJKMNPQRTVWXY346789"; // none that look alike, no vowels
 const CODE_LENGTH = 6;
 const MAX_GUESTS = 16;
 const MAX_BYTES = 65536;
+const BETWEEN_NEWS = 400; // ms; a lobby in the list changes no faster
 
 const pick = (letters, many) => {
   let out = "";
@@ -22,6 +25,7 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === "/") return new Response("Space Commander meeting point: ready\n");
     if (url.pathname === "/scores") return env.SCORES.get(env.SCORES.idFromName("all")).fetch(request);
+    if (url.pathname === "/lobbies") return env.LOBBIES.get(env.LOBBIES.idFromName("all")).fetch(request);
     if (request.headers.get("Upgrade") !== "websocket") return new Response("Not found\n", { status: 404 });
     const code = (url.searchParams.get("code") ?? "").toUpperCase();
     const room = (name) => env.ROOMS.get(env.ROOMS.idFromName(name));
@@ -64,12 +68,13 @@ export class Room extends DurableObject {
     if (url.pathname === "/host") {
       const code = url.searchParams.get("code");
       const key = url.searchParams.get("key");
+      const listed = host?.deserializeAttachment().listed === true; // until the host says otherwise
       if (host) {
         if (host.deserializeAttachment().key !== key) return new Response(null, { status: 409 });
         host.serializeAttachment({ key: "" }); // so that its closing sends nobody out
         host.close(4000, "replaced");
       }
-      return this.open(["host"], { key }, { t: "room", code, key });
+      return this.open(["host"], { key, code, listed }, { t: "room", code, key });
     }
     if (!host) return refuse();
     const taken = new Set(this.guests().map((ws) => ws.deserializeAttachment().guest));
@@ -105,6 +110,7 @@ export class Room extends DurableObject {
       }
       if (said === null || typeof said !== "object") return;
       if (guest) this.pass(this.host(), JSON.stringify({ ...said, from: guest }));
+      else if (said.t === "open") this.list(ws, said.lobby);
       else if (said.t === "drop") this.find(said.to)?.close(4001, "dropped");
       else this.pass(this.find(said.to), JSON.stringify(said));
       return;
@@ -117,6 +123,18 @@ export class Room extends DurableObject {
     } else if (message.byteLength > 1) {
       this.pass(this.find(new Uint8Array(message)[0]), message.slice(1));
     }
+  }
+
+  /** Puts the lobby in the list for everyone to see, or takes it out. */
+  list(ws, lobby) {
+    const card = ws.deserializeAttachment();
+    const shown = lobby ? readLobby(lobby) : null;
+    if (!card.code || (!shown && !card.listed)) return;
+    if (shown && Date.now() - (this.listedAt ?? 0) < BETWEEN_NEWS) return;
+    this.listedAt = Date.now();
+    ws.serializeAttachment({ ...card, listed: shown !== null });
+    const lobbies = this.env.LOBBIES.get(this.env.LOBBIES.idFromName("all"));
+    this.ctx.waitUntil(shown ? lobbies.show(card.code, shown) : lobbies.hide(card.code));
   }
 
   find(guest) {
@@ -147,6 +165,9 @@ export class Room extends DurableObject {
   left(ws) {
     const { guest, key } = ws.deserializeAttachment();
     if (guest) this.pass(this.host(), JSON.stringify({ t: "gone", from: guest }));
-    else if (key) for (const other of this.guests()) other.close(4002, "host left");
+    else if (key) {
+      this.list(ws, null);
+      for (const other of this.guests()) other.close(4002, "host left");
+    }
   }
 }
