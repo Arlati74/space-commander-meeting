@@ -2,6 +2,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { readLobby } from "./lobbies.js";
 export { Lobbies } from "./lobbies.js";
+export { Online } from "./online.js";
 export { Scores } from "./scores.js";
 
 const LETTERS = "BCDFGHJKMNPQRTVWXY346789"; // none that look alike, no vowels
@@ -26,6 +27,7 @@ export default {
     if (url.pathname === "/") return new Response("Space Commander meeting point: ready\n");
     if (url.pathname === "/scores") return env.SCORES.get(env.SCORES.idFromName("all")).fetch(request);
     if (url.pathname === "/lobbies") return env.LOBBIES.get(env.LOBBIES.idFromName("all")).fetch(request);
+    if (url.pathname === "/online") return env.ONLINE.get(env.ONLINE.idFromName("all")).fetch(request);
     if (request.headers.get("Upgrade") !== "websocket") return new Response("Not found\n", { status: 404 });
     const code = (url.searchParams.get("code") ?? "").toUpperCase();
     const room = (name) => env.ROOMS.get(env.ROOMS.idFromName(name));

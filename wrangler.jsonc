@@ -6,12 +6,14 @@
   "durable_objects": { "bindings": [
     { "name": "ROOMS", "class_name": "Room" },
     { "name": "SCORES", "class_name": "Scores" },
-    { "name": "LOBBIES", "class_name": "Lobbies" }
+    { "name": "LOBBIES", "class_name": "Lobbies" },
+    { "name": "ONLINE", "class_name": "Online" }
   ] },
   // Rooms keep nothing on disk, but the free plan only has the SQLite kind.
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["Room"] },
     { "tag": "v2", "new_sqlite_classes": ["Scores"] },
-    { "tag": "v3", "new_sqlite_classes": ["Lobbies"] }
+    { "tag": "v3", "new_sqlite_classes": ["Lobbies"] },
+    { "tag": "v4", "new_sqlite_classes": ["Online"] }
   ]
 }
